@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Конституция PRO</title>
+
+<link rel="manifest" href="manifest.json">
+
+<style>
+:root{
+  --bg:#0f172a;
+  --card:#1e293b;
+  --text:#fff;
+  --btn:#2563eb;
+  --btn-hover:#1d4ed8;
+}
+
+.light{
+  --bg:#f2f2f2;
+  --card:#fff;
+  --text:#000;
+  --btn:#2563eb;
+  --btn-hover:#1d4ed8;
+}
+
+body{
+  margin:0;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  transition:.3s;
+  padding:15px;
+}
+
+header{
+  text-align:center;
+  margin-bottom:15px;
+}
+
+.top{
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  justify-content:center;
+  margin-bottom:20px;
+}
+
+input{
+  padding:10px 15px;
+  width:100%;
+  max-width:300px;
+  border-radius:10px;
+  border: 1px solid #475569;
+  background: var(--card);
+  color: var(--text);
+  box-sizing: border-box;
+}
+
+button{
+  padding:10px 15px;
+  border:none;
+  border-radius:10px;
+  background:var(--btn);
+  color:white;
+  cursor:pointer;
+  font-weight: 600;
+  transition: background .2s;
+}
+
+button:hover {
+  background: var(--btn-hover);
+}
+
+.container{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(290px,1fr));
+  gap:15px;
+}
+
+.card{
+  background:var(--card);
+  border-radius:15px;
+  padding:15px;
+  box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.title{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  margin-bottom:12px;
+  font-size: 18px;
+}
+
+.title span {
+  cursor: pointer;
+  font-size: 20px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.actions button {
+  flex: 1;
+  padding: 8px;
+  font-size: 14px;
+}
+
+.desc{
+  display:none;
+  margin-top:12px;
+  line-height:1.6;
+  font-size: 15px;
+  border-top: 1px solid #475569;
+  padding-top: 10px;
+}
+
+.desc.active{
+  display:block;
+}
+
+.small{
+  font-size:13px;
+  opacity:.7;
+  margin-top: 5px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h2>📖 Конституция PRO</h2>
+<div class="small">PWA + Поиск + Аудио + Избранное</div>
+</header>
+
+<div class="top">
+<input id="search" placeholder="Поиск статьи или текста...">
+<button onclick="toggleTheme()" title="Сменить тему">🌙</button>
+<button onclick="showFav()" title="Избранное">⭐</button>
+<button onclick="showAll()" title="Все статьи">📚</button>
+</div>
+
+<div class="container" id="container">
+  <div style="text-align: center; grid-column: 1/-1; opacity: 0.7;">Загрузка данных...</div>
+</div>
+
+<script>
+// Регистрация Service Worker для PWA
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js")
+    .then(() => console.log("Service Worker успешно зарегистрирован"))
+    .catch(err => console.error("Ошибка SW:", err));
+}
+
+let sites = [];
+let favs = JSON.parse(localStorage.getItem("fav") || "[]");
+
+// Загрузка данных
+fetch("constitution.json")
+.then(res => {
+    if (!res.ok) throw new Error("Сетевая ошибка при загрузке JSON");
+    return res.json();
+})
+.then(data => {
+    sites = data;
+    render(sites);
+})
+.catch(err => {
+    console.error(err);
+    document.getElementById("container").innerHTML = `
+      <div style="text-align: center; grid-column: 1/-1; color: #ef4444;">
+        Ошибка загрузки Конституции. <br>
+        <small>Если вы открыли файл локально, запустите его через сервер (Live Server).</small>
+      </div>`;
+});
+
+function save(){
+  localStorage.setItem("fav", JSON.stringify(favs));
+}
+
+// Функция отрисовки карточек
+function render(list){
+  const c = document.getElementById("container");
+  c.innerHTML = "";
+
+  if (list.length === 0) {
+    c.innerHTML = '<div style="text-align: center; grid-column: 1/-1; opacity: 0.5;">Ничего не найдено</div>';
+    return;
+  }
+
+  list.forEach(s=>{
+    let star = favs.includes(s.id) ? "⭐" : "☆";
+
+    c.innerHTML += `
+    <div class="card">
+      <div>
+        <div class="title">
+          <b>${s.title}</b>
+          <span onclick="fav(${s.id})">${star}</span>
+        </div>
+        <div class="desc" id="t${s.id}">
+          ${s.text}
+        </div>
+      </div>
+      <div class="actions">
+        <button onclick="openText(${s.id})">Открыть</button>
+        <button onclick="speak(${s.id})" title="Озвучить">🔊</button>
+        <button onclick="copyText(${s.id})" title="Копировать">📋</button>
+      </div>
+    </div>`;
+  });
+}
+
+// Открыть/закрыть текст статьи
+function openText(id){
+  const el = document.getElementById("t"+id);
+  if (el) el.classList.toggle("active");
+}
+
+// Живой поиск
+document.getElementById("search").addEventListener("input", e=>{
+  let v = e.target.value.toLowerCase();
+
+  let filtered = sites.filter(s=>
+    s.title.toLowerCase().includes(v) ||
+    s.text.toLowerCase().includes(v)
+  );
+  render(filtered);
+});
+
+// Добавление в избранное
+function fav(id){
+  if(favs.includes(id)){
+    favs = favs.filter(f=>f!==id);
+  } else {
+    favs.push(id);
+  }
+  save();
+  
+  // Перерисовываем текущее состояние поиска или экрана
+  const searchVal = document.getElementById("search").value;
+  if (searchVal) {
+    document.getElementById("search").dispatchEvent(new Event('input'));
+  } else {
+    render(sites);
+  }
+}
+
+function showFav(){
+  render(sites.filter(s=>favs.includes(s.id)));
+}
+
+function showAll(){
+  document.getElementById("search").value = "";
+  render(sites);
+}
+
+// Переключение тем
+function toggleTheme(){
+  document.body.classList.toggle("light");
+}
+
+// Озвучка текста
+function speak(id){
+  const item = sites.find(s=>s.id===id);
+  if (!item) return;
+  
+  // Останавливаем предыдущую озвучку, если она работает
+  speechSynthesis.cancel();
+  
+  let u = new SpeechSynthesisUtterance(item.text);
+  u.lang = "ru-RU";
+  speechSynthesis.speak(u);
+}
+
+// Копирование
+function copyText(id){
+  const item = sites.find(s=>s.id===id);
+  if (!item) return;
+  
+  navigator.clipboard.writeText(item.text).then(() => {
+    alert("Текст статьи скопирован!");
+  }).catch(err => {
+    console.error("Не удалось скопировать: ", err);
+  });
+}
+</script>
+
+</body>
+</html>
